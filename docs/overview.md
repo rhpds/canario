@@ -58,6 +58,7 @@ Set a Ready DataSource for *this* cluster (`oc get datasource -A`) or a registry
 - Schedule cron is **UTC**; concurrency policy **Forbid** only (skip + Warning Event if a previous Run is still active).
 - Graded `0` must appear in status JSON (no `omitempty` on score ints).
 - Metrics are **per Run** (labels include `run`, short `uid`, `profile`, and where relevant `node` / `storage_class`). Series are removed when the Run is deleted.
+- Manager VirtualMachine cache is label-scoped (`app.kubernetes.io/name=canario`), not namespace-scoped — Runs may live in any namespace; tenant VMs are not cached.
 
 ## Non-goals (v1)
 

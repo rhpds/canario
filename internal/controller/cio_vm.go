@@ -291,7 +291,7 @@ func (r *CanarioRunReconciler) ensureCloudInitSecret(ctx context.Context, run *c
 			Name:      name,
 			Namespace: run.Namespace,
 			Labels: map[string]string{
-				"app.kubernetes.io/name":      "canario",
+				LabelAppName:                  AppNameCanario,
 				"app.kubernetes.io/component": "ciovm",
 				labelCanarioRun:               run.Name,
 			},
@@ -426,7 +426,7 @@ func (r *CanarioRunReconciler) createCioVM(ctx context.Context, run *canariov1al
 				"name":      vmName,
 				"namespace": run.Namespace,
 				"labels": map[string]interface{}{
-					"app.kubernetes.io/name":      "canario",
+					LabelAppName:                  AppNameCanario,
 					"app.kubernetes.io/component": "ciovm",
 					labelCanarioRun:               run.Name,
 				},
@@ -440,7 +440,7 @@ func (r *CanarioRunReconciler) createCioVM(ctx context.Context, run *canariov1al
 				"template": map[string]interface{}{
 					"metadata": map[string]interface{}{
 						"labels": map[string]interface{}{
-							"app.kubernetes.io/name":      "canario",
+							LabelAppName:                  AppNameCanario,
 							"app.kubernetes.io/component": "ciovm",
 							labelCanarioRun:               run.Name,
 						},
