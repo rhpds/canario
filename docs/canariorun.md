@@ -10,7 +10,7 @@ API: `canario.rhpds.com/v1alpha1` · Kind: `CanarioRun`
 |-------|---------|-------|
 | `type` | `guest` | Only `guest` in v1 (temporary KubeVirt VM) |
 | `profile` | `small` | `small` \| `default` (VM sizing) |
-| `workers` | `all` | `all` \| `busiest` \| a worker node name |
+| `workers` | `all` | `all` \| `busiest` \| a worker node name. `all`/`busiest` use NodeMetrics usage (+ profile request headroom) vs `CANARIO_NODE_USAGE_CEILING` (default 0.80). Metrics unavailable → Run Failed (`unable to get node metrics`). Explicit node name bypasses scoring. |
 | `guestImage` | — | Optional if operator ConfigMap has `CANARIO_DEFAULT_GUEST_*` |
 | `guestImage.dataSource` | — | CDI DataSource `{name, namespace}` |
 | `guestImage.registry` | — | CDI registry URL (exactly one of dataSource / registry) |

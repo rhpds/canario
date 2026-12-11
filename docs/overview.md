@@ -45,7 +45,7 @@ The OpenShift overlay ships ConfigMap `canario-operator-config` (envInto the man
 | Key | Purpose |
 |-----|---------|
 | `CANARIO_DEFAULT_GUEST_DATASOURCE_*` / `CANARIO_DEFAULT_GUEST_REGISTRY` | Boot image when Run omits `guestImage` |
-| `CANARIO_NODE_USAGE_CEILING` / `CANARIO_STORAGE_USAGE_CEILING` | Placement gates |
+| `CANARIO_NODE_USAGE_CEILING` / `CANARIO_STORAGE_USAGE_CEILING` | Placement gates (node default **0.80**, from NodeMetrics usage) |
 | `CANARIO_DEFAULT_SUITE_*` / `CANARIO_DEFAULT_NETWORK_*` | Suite / network fallbacks |
 
 Set a Ready DataSource for *this* cluster (`oc get datasource -A`) or a registry URL before relying on Runs without `spec.guestImage`.
@@ -58,7 +58,8 @@ Set a Ready DataSource for *this* cluster (`oc get datasource -A`) or a registry
 - Schedule cron is **UTC**; concurrency policy **Forbid** only (skip + Warning Event if a previous Run is still active).
 - Graded `0` must appear in status JSON (no `omitempty` on score ints).
 - Metrics are **per Run** (labels include `run`, short `uid`, `profile`, and where relevant `node` / `storage_class`). Series are removed when the Run is deleted.
-- Manager VirtualMachine cache is label-scoped (`app.kubernetes.io/name=canario`), not namespace-scoped — Runs may live in any namespace; tenant VMs are not cached.
+- Manager VirtualMachine / Pod / Secret cache is label-scoped (`app.kubernetes.io/name=canario`), not namespace-scoped — Runs may live in any namespace; tenant objects are not cached.
+- Worker placement uses **NodeMetrics** (usage / allocatable), not cluster-wide pod request sums. If metrics are unavailable the Run fails with `unable to get node metrics` (no pod-list fallback).
 
 ## Non-goals (v1)
 

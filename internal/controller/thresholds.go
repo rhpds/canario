@@ -26,22 +26,23 @@ const (
 	envNodeUsageCeiling    = "CANARIO_NODE_USAGE_CEILING"
 	envStorageUsageCeiling = "CANARIO_STORAGE_USAGE_CEILING"
 
-	defaultNodeUsageCeiling    = 0.85
+	defaultNodeUsageCeiling    = 0.80 // usage-based (NodeMetrics); tighter than old request-sum 0.85
 	defaultStorageUsageCeiling = 0.75 // align with Ceph nearfull-style caution
 )
 
 // OperatorThresholds are install-time placement limits (env / ConfigMap).
 // A worker is eligible only if CPU, memory, and storage are all under ceiling.
 type OperatorThresholds struct {
-	// NodeUsageCeiling max CPU/mem request usage of allocatable after one CioVM.
+	// NodeUsageCeiling max CPU/mem usage of allocatable after projecting one CioVM
+	// (observed NodeMetrics usage + profile request).
 	NodeUsageCeiling float64
 
 	// StorageUsageCeiling max storage usage: Ceph used/total for ceph SCs, else
-	// node ephemeral-storage requests/allocatable (local / non-ceph).
+	// node ephemeral-storage (local / non-ceph; DiskPressure still applies).
 	StorageUsageCeiling float64
 }
 
-// ThresholdsFromEnv reads CANARIO_*_USAGE_CEILING (0.85, 85, or 85%).
+// ThresholdsFromEnv reads CANARIO_*_USAGE_CEILING (0.80, 80, or 80%).
 func ThresholdsFromEnv() OperatorThresholds {
 	return OperatorThresholds{
 		NodeUsageCeiling:    parseFractionEnv(envNodeUsageCeiling, defaultNodeUsageCeiling),

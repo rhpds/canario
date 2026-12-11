@@ -19,34 +19,46 @@ package controller
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 var _ = Describe("ManagerCacheOptions", func() {
-	It("restricts VirtualMachine informers to canario-labeled objects across all namespaces", func() {
+	It("restricts VM/Pod/Secret informers to canario labels across all namespaces", func() {
 		opts := ManagerCacheOptions()
-		Expect(opts.ByObject).To(HaveLen(1))
+		Expect(opts.ByObject).To(HaveLen(3))
 		Expect(opts.DefaultNamespaces).To(BeNil(), "must not hard-code a watch namespace")
 
-		foundVM := false
+		want := LabelAppName + "=" + AppNameCanario
+		seen := map[string]bool{}
 		for obj, cfg := range opts.ByObject {
-			u, ok := obj.(*unstructured.Unstructured)
-			Expect(ok).To(BeTrue())
-			Expect(u.GroupVersionKind()).To(Equal(schema.GroupVersionKind{
-				Group:   "kubevirt.io",
-				Version: "v1",
-				Kind:    "VirtualMachine",
-			}))
 			Expect(cfg.Label).NotTo(BeNil())
-			Expect(cfg.Label.String()).To(Equal(LabelAppName + "=" + AppNameCanario))
+			Expect(cfg.Label.String()).To(Equal(want))
 			Expect(cfg.Namespaces).To(BeNil())
 			Expect(cfg.Label.Matches(labels.Set{LabelAppName: AppNameCanario})).To(BeTrue())
-			Expect(cfg.Label.Matches(labels.Set{LabelAppName: "other"})).To(BeFalse())
 			Expect(cfg.Label.Matches(labels.Set{})).To(BeFalse())
-			foundVM = true
+
+			switch o := obj.(type) {
+			case *unstructured.Unstructured:
+				Expect(o.GroupVersionKind()).To(Equal(schema.GroupVersionKind{
+					Group: "kubevirt.io", Version: "v1", Kind: "VirtualMachine",
+				}))
+				seen["VirtualMachine"] = true
+			case *corev1.Pod:
+				seen["Pod"] = true
+			case *corev1.Secret:
+				seen["Secret"] = true
+			default:
+				_ = obj
+				Fail("unexpected ByObject type")
+			}
 		}
-		Expect(foundVM).To(BeTrue())
+		Expect(seen).To(Equal(map[string]bool{
+			"VirtualMachine": true,
+			"Pod":            true,
+			"Secret":         true,
+		}))
 	})
 })

@@ -72,8 +72,10 @@ var _ = Describe("storage capacity", func() {
 				},
 			},
 		}
-		Expect(storageUtilForNode(node, resource.MustParse("10Gi"), storageSignal{SharedUtil: &shared})).To(Equal(0.7))
-		Expect(storageUtilForNode(node, resource.MustParse("40Gi"), storageSignal{UseNodeEphemeral: true})).To(BeNumerically("~", 0.4, 0.01))
+		Expect(storageUtilForNode(node, storageSignal{SharedUtil: &shared})).To(Equal(0.7))
+		// Local ephemeral request sums were removed with cluster-wide pod listing;
+		// without that signal util is 0 (NodeDiskPressure still applies).
+		Expect(storageUtilForNode(node, storageSignal{UseNodeEphemeral: true})).To(Equal(0.0))
 	})
 
 	It("parses fraction env forms", func() {

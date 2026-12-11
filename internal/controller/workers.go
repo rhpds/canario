@@ -109,7 +109,7 @@ func (r *CanarioRunReconciler) listEligibleWorkers(ctx context.Context, disks []
 		return nil, fmt.Errorf("list nodes: %w", err)
 	}
 
-	usage, err := r.nodeRequestUsage(ctx)
+	usage, err := r.nodeMetricsUsage(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -128,8 +128,12 @@ func (r *CanarioRunReconciler) listEligibleWorkers(ctx context.Context, disks []
 		if nodeHasPressure(node) {
 			continue
 		}
-		u := usage[node.Name]
-		storageUtil := storageUtilForNode(node, u.Ephemeral, storage)
+		u, ok := usage[node.Name]
+		if !ok {
+			// metrics-server omitted this node — skip rather than treat as idle 0%.
+			continue
+		}
+		storageUtil := storageUtilForNode(node, storage)
 		score, ok := scoreIfEligible(node, u, cpuReq, memReq, storageUtil, nodeCeiling, storageCeiling)
 		if !ok {
 			continue
@@ -139,74 +143,21 @@ func (r *CanarioRunReconciler) listEligibleWorkers(ctx context.Context, disks []
 	return out, nil
 }
 
-func storageUtilForNode(node *corev1.Node, ephemeralUsed resource.Quantity, sig storageSignal) float64 {
+func storageUtilForNode(node *corev1.Node, sig storageSignal) float64 {
 	if sig.SharedUtil != nil {
 		return *sig.SharedUtil
 	}
 	if sig.UseNodeEphemeral {
-		return nodeEphemeralUtil(node, ephemeralUsed)
+		// Without cluster-wide pod request sums, local ephemeral util is unknown.
+		// NodeDiskPressure still gates unsafe nodes; Ceph uses SharedUtil above.
+		return nodeEphemeralUtil(node, resource.Quantity{})
 	}
 	return 0
 }
 
-// nodeRequestUsage sums pod requests per node (Running/Pending only).
-func (r *CanarioRunReconciler) nodeRequestUsage(ctx context.Context) (map[string]resourcePair, error) {
-	pods := &corev1.PodList{}
-	if err := r.List(ctx, pods); err != nil {
-		return nil, fmt.Errorf("list pods: %w", err)
-	}
-	out := make(map[string]resourcePair)
-	for i := range pods.Items {
-		p := &pods.Items[i]
-		if p.Spec.NodeName == "" {
-			continue
-		}
-		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
-			continue
-		}
-		u := out[p.Spec.NodeName]
-		u.CPU.Add(podRequestCPU(p))
-		u.Memory.Add(podRequestMemory(p))
-		u.Ephemeral.Add(podRequestEphemeral(p))
-		out[p.Spec.NodeName] = u
-	}
-	return out, nil
-}
-
 type resourcePair struct {
-	CPU       resource.Quantity
-	Memory    resource.Quantity
-	Ephemeral resource.Quantity
-}
-
-func podRequestCPU(p *corev1.Pod) resource.Quantity {
-	total := resource.Quantity{}
-	for _, c := range p.Spec.Containers {
-		if q, ok := c.Resources.Requests[corev1.ResourceCPU]; ok {
-			total.Add(q)
-		}
-	}
-	return total
-}
-
-func podRequestMemory(p *corev1.Pod) resource.Quantity {
-	total := resource.Quantity{}
-	for _, c := range p.Spec.Containers {
-		if q, ok := c.Resources.Requests[corev1.ResourceMemory]; ok {
-			total.Add(q)
-		}
-	}
-	return total
-}
-
-func podRequestEphemeral(p *corev1.Pod) resource.Quantity {
-	total := resource.Quantity{}
-	for _, c := range p.Spec.Containers {
-		if q, ok := c.Resources.Requests[corev1.ResourceEphemeralStorage]; ok {
-			total.Add(q)
-		}
-	}
-	return total
+	CPU    resource.Quantity
+	Memory resource.Quantity
 }
 
 func nodeHasPressure(node *corev1.Node) bool {
@@ -222,6 +173,8 @@ func nodeHasPressure(node *corev1.Node) bool {
 }
 
 // scoreIfEligible requires CPU, memory, and storage all under their ceilings.
+// used is observed NodeMetrics usage (not pod request sums). Ceiling checks
+// include the profile request as projected headroom for the new CioVM.
 func scoreIfEligible(node *corev1.Node, used resourcePair, cpuReq, memReq resource.Quantity, storageUtil, nodeCeiling, storageCeiling float64) (scoredNode, bool) {
 	if storageUtil >= storageCeiling {
 		return scoredNode{}, false

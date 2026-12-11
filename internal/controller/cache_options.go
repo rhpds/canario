@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -36,13 +37,15 @@ func CanarioAppLabelSelector() labels.Selector {
 }
 
 // ManagerCacheOptions restricts heavy informers to canario-labeled objects.
-// VirtualMachine Owns() would otherwise List/Watch every VM on the cluster.
+// VirtualMachine Owns() / virt-launcher Pod lists would otherwise cache the
+// whole cluster. Namespaces stay unrestricted so Runs may live anywhere.
 func ManagerCacheOptions() cache.Options {
+	sel := CanarioAppLabelSelector()
 	return cache.Options{
 		ByObject: map[client.Object]cache.ByObject{
-			newVirtualMachineForWatch(): {
-				Label: CanarioAppLabelSelector(),
-			},
+			newVirtualMachineForWatch(): {Label: sel},
+			&corev1.Pod{}:               {Label: sel},
+			&corev1.Secret{}:            {Label: sel},
 		},
 	}
 }
