@@ -53,6 +53,10 @@ const (
 	maxCioVMName = 58
 	// cioVMStaggerInterval spaces CioVM creates so workers:all does not start every VM at t=0.
 	cioVMStaggerInterval = 10 * time.Second
+	// errorUnschedulableGrace keeps ErrorUnschedulable as Pending so hostpath/WFFC
+	// bind races can clear before the worker is failed. Clock starts at Ready
+	// condition lastTransitionTime (else VM creationTimestamp).
+	errorUnschedulableGrace = 60 * time.Second
 )
 
 var (
@@ -505,7 +509,7 @@ func (r *CanarioRunReconciler) deleteCioVM(ctx context.Context, run *canariov1al
 	return nil
 }
 
-func observeCioVM(vm *unstructured.Unstructured) cioVMStatus {
+func observeCioVM(vm *unstructured.Unstructured, now time.Time) cioVMStatus {
 	if vm == nil {
 		return cioVMStatus{Phase: cioVMPhaseMissing, Message: "CioVM missing"}
 	}
@@ -521,13 +525,69 @@ func observeCioVM(vm *unstructured.Unstructured) cioVMStatus {
 		}
 	}
 	printable, _, _ := unstructured.NestedString(vm.Object, "status", "printableStatus")
-	if printable == "ErrorUnschedulable" || printable == "CrashLoopBackOff" || printable == "ErrImagePull" || printable == "DataVolumeError" {
+	switch printable {
+	case "ErrorUnschedulable":
+		since := errorUnschedulableSince(vm)
+		if since.IsZero() {
+			since = now
+		}
+		if now.Before(since.Add(errorUnschedulableGrace)) {
+			return cioVMStatus{
+				Phase:    cioVMPhasePending,
+				Message:  "CioVM ErrorUnschedulable (waiting for schedule/bind)",
+				Name:     name,
+				NodeName: node,
+			}
+		}
+		return cioVMStatus{Phase: cioVMPhaseFailed, Message: "CioVM failed: ErrorUnschedulable", Name: name, NodeName: node}
+	case "CrashLoopBackOff", "ErrImagePull", "DataVolumeError":
 		return cioVMStatus{Phase: cioVMPhaseFailed, Message: "CioVM failed: " + printable, Name: name, NodeName: node}
 	}
 	if printable != "" {
 		return cioVMStatus{Phase: cioVMPhasePending, Message: "CioVM " + printable, Name: name, NodeName: node}
 	}
 	return cioVMStatus{Phase: cioVMPhasePending, Message: "CioVM pending", Name: name, NodeName: node}
+}
+
+// errorUnschedulableSince is when the VM entered the unschedulable/not-Ready state.
+func errorUnschedulableSince(vm *unstructured.Unstructured) time.Time {
+	if t := vmConditionLastTransition(vm, "Ready"); !t.IsZero() {
+		return t
+	}
+	if ct := vm.GetCreationTimestamp(); !ct.IsZero() {
+		return ct.Time
+	}
+	return time.Time{}
+}
+
+func vmConditionLastTransition(vm *unstructured.Unstructured, condType string) time.Time {
+	conds, found, err := unstructured.NestedSlice(vm.Object, "status", "conditions")
+	if err != nil || !found {
+		return time.Time{}
+	}
+	for _, raw := range conds {
+		m, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		t, _, _ := unstructured.NestedString(m, "type")
+		if t != condType {
+			continue
+		}
+		ltt, _, _ := unstructured.NestedString(m, "lastTransitionTime")
+		if ltt == "" {
+			return time.Time{}
+		}
+		parsed, err := time.Parse(time.RFC3339, ltt)
+		if err != nil {
+			parsed, err = time.Parse(time.RFC3339Nano, ltt)
+		}
+		if err != nil {
+			return time.Time{}
+		}
+		return parsed
+	}
+	return time.Time{}
 }
 
 // ensureCioVMsStaggered creates missing CioVMs spaced by cioVMStaggerInterval.

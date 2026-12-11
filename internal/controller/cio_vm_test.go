@@ -177,29 +177,58 @@ var _ = Describe("CioVM helpers", func() {
 	})
 
 	It("observes CioVM ready/failed/pending", func() {
+		now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 		ready := &unstructured.Unstructured{Object: map[string]interface{}{
 			"metadata": map[string]interface{}{"name": "x"},
 			"status":   map[string]interface{}{"ready": true},
 		}}
-		st := observeCioVM(ready)
+		st := observeCioVM(ready, now)
 		Expect(st.Phase).To(Equal(cioVMPhaseReady))
 		Expect(st.Message).To(ContainSubstring("waiting for suite"))
 
 		failed := &unstructured.Unstructured{Object: map[string]interface{}{
 			"status": map[string]interface{}{"printableStatus": "CrashLoopBackOff"},
 		}}
-		Expect(observeCioVM(failed).Phase).To(Equal(cioVMPhaseFailed))
+		Expect(observeCioVM(failed, now).Phase).To(Equal(cioVMPhaseFailed))
 
 		dvErr := &unstructured.Unstructured{Object: map[string]interface{}{
 			"status": map[string]interface{}{"printableStatus": "DataVolumeError"},
 		}}
-		stDV := observeCioVM(dvErr)
+		stDV := observeCioVM(dvErr, now)
 		Expect(stDV.Phase).To(Equal(cioVMPhaseFailed))
 		Expect(stDV.Message).To(ContainSubstring("DataVolumeError"))
 
 		pending := &unstructured.Unstructured{Object: map[string]interface{}{
 			"status": map[string]interface{}{"printableStatus": "Starting"},
 		}}
-		Expect(observeCioVM(pending).Phase).To(Equal(cioVMPhasePending))
+		Expect(observeCioVM(pending, now).Phase).To(Equal(cioVMPhasePending))
+	})
+
+	It("keeps ErrorUnschedulable Pending during grace then Fails", func() {
+		since := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+		vm := &unstructured.Unstructured{Object: map[string]interface{}{
+			"metadata": map[string]interface{}{
+				"name":              "x",
+				"creationTimestamp": since.Format(time.RFC3339),
+			},
+			"status": map[string]interface{}{
+				"printableStatus": "ErrorUnschedulable",
+				"conditions": []interface{}{
+					map[string]interface{}{
+						"type":               "Ready",
+						"status":             "False",
+						"lastTransitionTime": since.Format(time.RFC3339),
+					},
+				},
+			},
+		}}
+
+		within := observeCioVM(vm, since.Add(30*time.Second))
+		Expect(within.Phase).To(Equal(cioVMPhasePending))
+		Expect(within.Message).To(ContainSubstring("waiting for schedule/bind"))
+
+		after := observeCioVM(vm, since.Add(errorUnschedulableGrace+time.Second))
+		Expect(after.Phase).To(Equal(cioVMPhaseFailed))
+		Expect(after.Message).To(ContainSubstring("ErrorUnschedulable"))
 	})
 })

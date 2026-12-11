@@ -25,6 +25,8 @@ Suite sections include: storage, fileops, responsive, packages, compile, cpu, me
 
 If a worker exceeds `suite.timeout` after its CioVM is first observed, that worker is **Failed** (`CioVM not ready before timeout` or `suite timeout`).
 
+`ErrorUnschedulable` is not failed immediately (hostpath / WaitForFirstConsumer bind races). The worker stays Pending for **60s** after the VM Ready condition flips (else VM creation time), then Fails if still unschedulable. `CrashLoopBackOff` / `ErrImagePull` / `DataVolumeError` remain immediate fails.
+
 Run phase when all workers are terminal: all Succeeded → `Succeeded`; all Failed → `Failed`; mix → `Degraded` (terminal; Schedule may fire again). Scoring remains **worst worker** (a Failed worker with no suite data gets worst-band points so it drives the rollup).
 
 ## Lifecycle

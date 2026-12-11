@@ -270,7 +270,7 @@ func (r *CanarioRunReconciler) reconcileWorkers(ctx context.Context, run *canari
 			continue
 		}
 
-		obs := observeCioVM(vm)
+		obs := observeCioVM(vm, now)
 		wr.CioVMName = obs.Name
 		ensureWorkerSuiteStarted(&wr, now)
 
