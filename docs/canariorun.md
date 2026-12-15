@@ -23,7 +23,7 @@ API: `canario.rhpds.com/v1alpha1` · Kind: `CanarioRun`
 
 Suite sections include: storage, fileops, responsive, packages, compile, cpu, memory, network, git.
 
-If a worker exceeds `suite.timeout` after its CioVM is first observed, that worker is **Failed** (`CioVM not ready before timeout` or `suite timeout`).
+If a worker exceeds `suite.timeout` after its CioVM is first observed, that worker is **Failed** (`CioVM not ready before timeout` or `suite timeout`). Timeout / pending worker messages are enriched with VMI phase, Ready conditions, virt-launcher waiting state, and warning Events (e.g. `FailedMapVolume`) when available — not only bare `printableStatus`.
 
 `ErrorUnschedulable` is not failed immediately (hostpath / WaitForFirstConsumer bind races). The worker stays Pending for **60s** after the VM Ready condition flips (else VM creation time), then Fails if still unschedulable. `CrashLoopBackOff` / `ErrImagePull` / `DataVolumeError` remain immediate fails.
 

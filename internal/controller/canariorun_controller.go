@@ -48,6 +48,10 @@ type CanarioRunReconciler struct {
 	RESTMapper meta.RESTMapper
 	Config     *rest.Config
 
+	// APIReader bypasses the informer cache (pod warning events, etc.).
+	// Optional; falls back to Client when nil.
+	APIReader client.Reader
+
 	// GuestDefaults are install-time boot defaults (from CANARIO_DEFAULT_GUEST_*).
 	GuestDefaults OperatorGuestDefaults
 
@@ -83,7 +87,7 @@ type CanarioRunReconciler struct {
 // +kubebuilder:rbac:groups="",resources=pods/exec,verbs=create
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
 // +kubebuilder:rbac:groups=metrics.k8s.io,resources=nodes,verbs=get;list
-// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+// +kubebuilder:rbac:groups="",resources=events,verbs=create;get;list;patch;watch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile: Pending → staggered CioVMs → suite results on status.workers → Succeeded/Failed → cleanup.
@@ -271,6 +275,9 @@ func (r *CanarioRunReconciler) reconcileWorkers(ctx context.Context, run *canari
 		}
 
 		obs := observeCioVM(vm, now)
+		if obs.Phase == cioVMPhasePending {
+			obs.Message = r.enrichCioVMPendingMessage(ctx, run.Namespace, vm, obs.Message)
+		}
 		wr.CioVMName = obs.Name
 		ensureWorkerSuiteStarted(&wr, now)
 

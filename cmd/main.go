@@ -225,6 +225,7 @@ func main() {
 
 	if err := (&controller.CanarioRunReconciler{
 		Client:        mgr.GetClient(),
+		APIReader:     mgr.GetAPIReader(),
 		Scheme:        mgr.GetScheme(),
 		RESTMapper:    mgr.GetRESTMapper(),
 		Config:        mgr.GetConfig(),
